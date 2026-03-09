@@ -1,0 +1,951 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<title>Escáner de Códigos</title>
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<style>
+:root {
+    --primary: #2563eb;
+    --primary-hover: #1e40af;
+    --danger: #dc2626;
+    --bg: #f9fafb;
+    --text: #111827;
+    --success: #16a34a;
+    --warning: #f59e0b;
+}
+body { font-family: system-ui, sans-serif; background: var(--bg); color: var(--text); margin: 0; padding: 20px; }
+h1 { text-align: center; margin-bottom: 10px; font-weight: bold; display: flex; align-items: center; justify-content: center; gap: 8px; }
+.counter { font-size: 18px; font-weight: bold; color: var(--primary); margin-top: 10px; text-align: center; }
+.last-code { text-align: center; font-size: 22px; font-weight: bold; background: white; padding: 12px; border-radius: 10px; border: 2px solid var(--primary); margin-bottom: 10px; color: var(--primary-hover); min-height: 30px; transition: background-color 0.3s ease; }
+.flash { background-color: var(--success) !important; color: white !important; }
+.container { max-width: 1100px; margin: auto; background: white; padding: 20px; border-radius: 12px; box-shadow: 0 4px 20px rgba(0,0,0,0.05);}
+label { display: block; margin-top: 10px; font-weight: 600; }
+input, select { width: 100%; padding: 10px; margin-top: 4px; margin-bottom: 10px; border: 1px solid #d1d5db; border-radius: 8px; font-size: 16px; text-transform: uppercase; }
+button { padding: 10px 16px; border: none; border-radius: 8px; font-size: 16px; cursor: pointer; margin: 4px 0;}
+.btn-primary { background: var(--primary); color: white; }
+.btn-primary:hover { background: var(--primary-hover);}
+.btn-danger { background: var(--danger); color: white; }
+.btn-warning { background: var(--warning); color: white; }
+.btn-success { background: var(--success); color: white; }
+.btn-secondary { background: #6b7280; color: white; }
+table { width: 100%; border-collapse: collapse; margin-top: 20px; }
+th, td { border-bottom: 1px solid #e5e7eb; padding: 8px; text-align: left; }
+th { background: #f3f4f6; }
+.total-cell { text-align: center; font-weight: bold; background: #e5e7eb; }
+.autocomplete-suggestions { border: 1px solid #d1d5db; max-height: 200px; overflow-y: auto; position: absolute; background: white; z-index: 1000; border-radius: 8px; width: calc(100% - 22px); box-shadow: 0 4px 10px rgba(0,0,0,0.1); }
+.autocomplete-suggestion { padding: 8px; cursor: pointer; }
+.autocomplete-suggestion:hover { background: #e5e7eb; }
+.delete-btn { background: var(--danger); color: white; padding: 4px 8px; border-radius: 6px; cursor: pointer; }
+.hide-btn { background: #6b7280; color: white; padding: 4px 8px; border-radius: 6px; cursor: pointer; margin-left: 6px; font-size: 14px;}
+.talla-container { display: none; margin-top: 10px; }
+.talla-input { text-transform: uppercase; }
+.ubicacion-display { font-weight: bold; color: var(--primary); margin-top: 5px; padding: 8px; background: #f3f4f6; border-radius: 6px; }
+.search-section { background: #f8fafc; padding: 15px; border-radius: 10px; margin: 15px 0; border: 1px solid #e5e7eb; }
+.search-row { display: flex; gap: 10px; margin-bottom: 10px; flex-wrap: wrap; }
+.search-row input, .search-row select { flex: 1; min-width: 200px; }
+.export-options { display: flex; gap: 10px; margin-top: 15px; flex-wrap: wrap; }
+.filtered-count { text-align: center; font-weight: bold; color: var(--warning); margin: 10px 0; }
+.filtered-results { background: #fffbeb; padding: 10px; border-radius: 8px; margin: 10px 0; border: 1px solid #fde68a; }
+.search-single { margin: 15px 0; }
+.search-single input { width: 100%; padding: 12px; font-size: 16px; border: 2px solid #e5e7eb; border-radius: 8px; transition: border-color 0.3s ease; }
+.search-single input:focus { border-color: var(--primary); outline: none; box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.1); }
+.search-info { font-size: 14px; color: #6b7280; margin-top: 5px; }
+.no-results { text-align: center; padding: 20px; color: #6b7280; font-style: italic; }
+
+/* Estilos para botón de micrófono */
+.mic-button {
+    background: none;
+    border: none;
+    font-size: 24px;
+    cursor: pointer;
+    padding: 0 8px;
+    transition: transform 0.2s;
+    vertical-align: middle;
+}
+.mic-button:hover {
+    transform: scale(1.2);
+}
+.mic-button.listening {
+    color: var(--danger);
+    animation: pulse 1s infinite;
+}
+@keyframes pulse {
+    0% { opacity: 1; }
+    50% { opacity: 0.5; }
+    100% { opacity: 1; }
+}
+.input-with-mic {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+.input-with-mic input {
+    flex: 1;
+    margin-bottom: 0;
+}
+</style>
+</head>
+<body>
+
+<div class="container">
+    <h1><span>📦</span> Escáner de códigos</h1>
+
+    <div class="last-code" id="lastCode">Último código: —</div>
+    <div class="counter">Total productos: <span id="totalCount">0</span></div>
+
+    <label>Datos iniciales
+        <span class="hide-btn" id="toggleInitial">Ocultar / Mostrar</span>
+    </label>
+
+    <div id="initialFields">
+        <input type="text" id="nombreLocal" placeholder="Ingrese nombre del local">
+        <input type="text" id="responsable" placeholder="Ingrese nombre del responsable">
+        <input type="file" id="fileInput" accept=".xlsx,.xls">
+    </div>
+
+    <label>Ubicación</label>
+    <select id="ubicacionSelect">
+        <option value="">Seleccione una ubicación</option>
+        <option value="ACC. BODEGA PA">ACC. BODEGA PA</option>
+        <option value="ACC. BODEGA PB">ACC. BODEGA PB</option>
+        <option value="ACCESORIOS EXHIBICIÓN">ACCESORIOS EXHIBICIÓN</option>
+        <option value="AVERÍAS">AVERÍAS</option>
+        <option value="BODEGA PISO">BODEGA PISO</option>
+        <option value="BODEGA PA">BODEGA PA</option>
+        <option value="BODEGA PB">BODEGA PB</option>
+        <option value="MINI BODEGA">MINI BODEGA</option>
+        <option value="PERCHA HOMBRE">PERCHA HOMBRE</option>
+        <option value="PERCHA MUJER">PERCHA MUJER</option>
+        <option value="PERCHA NIÑ@">PERCHA NIÑ@</option>
+        <option value="PERCHA NIÑA">PERCHA NIÑA</option>
+        <option value="PERCHA NIÑO">PERCHA NIÑO</option>
+        <option value="SEPARADO PARA COMPRA">SEPARADO PARA COMPRA</option>
+        <option value="COUNTER EXHIBICIÓN">COUNTER EXHIBICIÓN</option>
+        <option value="RUMA">RUMA</option>
+        <option value="CARTÓN">CARTÓN</option>
+        <option value="SÓTANO">SÓTANO</option>
+        <option value="ESCALERA">ESCALERA</option>
+    </select>
+
+    <div id="tallaContainer" class="talla-container">
+        <label>Talla o Rango</label>
+        <input type="text" id="tallaInput" class="talla-input" placeholder="Ej: 38, S, M, 35-39, etc.">
+    </div>
+
+    <div id="ubicacionDisplay" class="ubicacion-display">Ubicación actual: Sin ubicación</div>
+
+    <label>Descripción</label>
+    <div style="position: relative;">
+        <input type="text" id="descripcionInput" placeholder="Ingrese descripción">
+        <div id="autocompleteList" class="autocomplete-suggestions"></div>
+    </div>
+
+    <label>Código libre</label>
+    <div class="input-with-mic">
+        <input type="text" id="manualCodeFree" placeholder="Ingrese código libre">
+        <button class="mic-button" id="micManualCode" title="Ingresar código por voz">🎤</button>
+    </div>
+    <button class="btn-primary" id="addManualFree">Agregar libre</button>
+
+    <!-- BUSCADOR ÚNICO CON MICRÓFONO -->
+    <div class="search-single">
+        <label for="globalSearch">🔍 Buscar productos (SKU, Código, Descripción, Grupo, Ubicación, Fecha)</label>
+        <div class="input-with-mic">
+            <input type="text" id="globalSearch" placeholder="Escriba para buscar en todos los campos...">
+            <button class="mic-button" id="micGlobalSearch" title="Buscar por voz">🎤</button>
+        </div>
+        <div class="search-info">Busca automáticamente en SKU, Código, Descripción, Grupo, Ubicación y Fecha/Hora</div>
+        <div class="filtered-count" id="filteredCount" style="display: none;"></div>
+    </div>
+
+    <!-- BOTONES DE ACCIÓN -->
+    <div style="display: flex; gap: 10px; margin-top: 15px; flex-wrap: wrap;">
+        <button class="btn-primary" id="exportExcel">Exportar a Excel</button>
+        <button class="btn-danger" id="clearData">Borrar Todo</button>
+    </div>
+
+    <!-- TABLA PRINCIPAL -->
+    <table id="codeTable">
+        <thead>
+            <tr>
+                <th>SKU</th>
+                <th>Código</th>
+                <th>Descripción</th>
+                <th>Grupo</th>
+                <th>Observación</th>
+                <th>Ubicación</th>
+                <th class="total-cell" id="totalCantidadHeader">Cantidad</th>
+                <th>Fecha / Hora</th>
+                <th>Eliminar</th>
+            </tr>
+        </thead>
+        <tbody id="tableBody"></tbody>
+    </table>
+</div>
+
+<audio id="beepSound">
+    <source src="https://actions.google.com/sounds/v1/cartoon/wood_plank_flicks.ogg" type="audio/ogg">
+</audio>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<script>
+let codes = [];
+let products = [];
+let scannerBuffer = "";
+let scannerTimeout = null;
+let ubicacionActual = "Sin ubicación";
+let filteredResults = null;
+let searchTimeout = null;
+
+// --- UTILIDADES ---
+function stripAccents(str){ return str ? String(str).normalize('NFD').replace(/[\u0300-\u036f]/g,'') : ''; }
+function normalizeForCompare(val){ return stripAccents(val||'').toLowerCase().trim(); }
+function onlyDigits(val){ return String(val||'').replace(/\D/g,''); }
+
+function normalizeProducts(raw){
+    return raw.map(item=>{
+        let out={SKU:'',CODIGO:'',DESCRIPCION:'',GRUPO:''};
+        Object.keys(item).forEach(k=>{
+            let nk=stripAccents(k).toLowerCase().replace(/[^a-z0-9]/g,'');
+            let val=item[k];
+            if(nk.includes('sku')) out.SKU=val;
+            else if(nk.includes('cod')) out.CODIGO=val;
+            else if(nk.includes('desc')) out.DESCRIPCION=val;
+            else if(nk.includes('gru')) out.GRUPO=val;
+        });
+        out.SKU = out.SKU ? String(out.SKU).trim() : '';
+        out.CODIGO = out.CODIGO ? String(out.CODIGO).trim() : '';
+        out.DESCRIPCION = out.DESCRIPCION ? String(out.DESCRIPCION).trim() : '';
+        out.GRUPO = out.GRUPO ? String(out.GRUPO).trim() : '';
+        return out;
+    });
+}
+
+function findProductByCode(codeRaw){
+    if(!codeRaw) return undefined;
+    const codeNorm = normalizeForCompare(codeRaw);
+    const codeDigits = onlyDigits(codeNorm);
+    return products.find(p=>{
+        const pCod=normalizeForCompare(p.CODIGO||'');
+        const pSku=normalizeForCompare(p.SKU||'');
+        if(pCod===codeNorm||pSku===codeNorm) return true;
+        if(codeDigits && (onlyDigits(pCod)===codeDigits || onlyDigits(pSku)===codeDigits)) return true;
+        return false;
+    });
+}
+
+// --- FECHA Y HORA LOCAL ---
+function getFechaHoraLocal(){
+    const now = new Date();
+    return now.toLocaleString('es-EC', { hour12: false });
+}
+
+// --- CARGA INICIAL ---
+window.addEventListener("load",()=>{
+    const saved = localStorage.getItem("codesData");
+    const savedUbicacion = localStorage.getItem("savedUbicacion");
+    const savedLocalName = localStorage.getItem("savedNombreLocal");
+    const savedResponsable = localStorage.getItem("savedResponsable");
+
+    if(saved) codes=JSON.parse(saved);
+    if(savedUbicacion) {
+        ubicacionActual = savedUbicacion;
+        document.getElementById("ubicacionDisplay").textContent = "Ubicación actual: " + ubicacionActual;
+    }
+    if(savedLocalName) document.getElementById("nombreLocal").value = savedLocalName;
+    if(savedResponsable) document.getElementById("responsable").value = savedResponsable;
+
+    renderTable();
+});
+
+// --- MAYÚSCULAS ---
+["nombreLocal","responsable","descripcionInput","manualCodeFree","tallaInput","globalSearch"].forEach(id=>{
+    const el = document.getElementById(id);
+    if(el) el.addEventListener("input", e=>{
+        e.target.value = e.target.value.toUpperCase();
+    });
+});
+
+// --- GUARDAR EN LOCALSTORAGE ---
+document.getElementById("nombreLocal").addEventListener("input",()=>{ localStorage.setItem("savedNombreLocal", document.getElementById("nombreLocal").value); });
+document.getElementById("responsable").addEventListener("input",()=>{ localStorage.setItem("savedResponsable", document.getElementById("responsable").value); });
+
+// --- BOTÓN OCULTAR DATOS INICIALES ---
+document.getElementById("toggleInitial").addEventListener("click",()=>{
+    const initialDiv = document.getElementById("initialFields");
+    if(initialDiv.style.display === "none") initialDiv.style.display="block";
+    else initialDiv.style.display="none";
+});
+
+// --- GESTIÓN DE UBICACIONES ---
+document.getElementById("ubicacionSelect").addEventListener("change", function() {
+    const ubicacionSeleccionada = this.value;
+    const tallaContainer = document.getElementById("tallaContainer");
+    const tallaInput = document.getElementById("tallaInput");
+    
+    if (ubicacionSeleccionada.includes("PERCHA")) {
+        tallaContainer.style.display = "block";
+        tallaInput.value = "";
+        ubicacionActual = ubicacionSeleccionada;
+    } else {
+        tallaContainer.style.display = "none";
+        ubicacionActual = ubicacionSeleccionada;
+        actualizarDisplayUbicacion();
+        guardarUbicacion();
+    }
+});
+
+document.getElementById("tallaInput").addEventListener("input", function() {
+    const ubicacionBase = document.getElementById("ubicacionSelect").value;
+    const talla = this.value.trim().toUpperCase();
+    
+    if (talla) {
+        ubicacionActual = `${ubicacionBase} ${talla}`;
+    } else {
+        ubicacionActual = ubicacionBase;
+    }
+    
+    actualizarDisplayUbicacion();
+    guardarUbicacion();
+});
+
+function actualizarDisplayUbicacion() {
+    document.getElementById("ubicacionDisplay").textContent = "Ubicación actual: " + ubicacionActual;
+}
+
+function guardarUbicacion() {
+    localStorage.setItem("savedUbicacion", ubicacionActual);
+}
+
+// --- SCANNER - CORREGIDO ---
+document.addEventListener("keydown",e=>{
+    const activeElement = document.activeElement;
+    if (activeElement.id === "manualCodeFree" || 
+        activeElement.id === "globalSearch" ||
+        activeElement.id === "descripcionInput") {
+        return;
+    }
+    
+    if(scannerTimeout) clearTimeout(scannerTimeout);
+    
+    if(e.key==="Enter"){
+        if(scannerBuffer){ 
+            addByCode(scannerBuffer.trim().toUpperCase()); 
+            scannerBuffer=""; 
+        }
+    } else if(e.key.length===1){
+        scannerBuffer+=e.key.toUpperCase();
+        scannerTimeout=setTimeout(()=>{
+            if(scannerBuffer){ 
+                addByCode(scannerBuffer.trim().toUpperCase()); 
+                scannerBuffer=""; 
+            }
+        },100);
+    }
+});
+
+// --- PLANTILLA EXCEL ---
+document.getElementById("fileInput").addEventListener("change",e=>{
+    const file=e.target.files[0];
+    if(!file) return;
+    const reader=new FileReader();
+    reader.onload=function(evt){
+        try{
+            const data=new Uint8Array(evt.target.result);
+            const wb=XLSX.read(data,{type:"array"});
+            const sheetName=wb.SheetNames[0];
+            const sheet=wb.Sheets[sheetName];
+            const raw=XLSX.utils.sheet_to_json(sheet,{defval:''});
+            products=normalizeProducts(raw);
+            alert(`Plantilla cargada correctamente. Registros: ${products.length}`);
+        }catch(err){
+            console.error(err);
+            alert("Error al leer la plantilla.");
+        }
+    };
+    reader.readAsArrayBuffer(file);
+});
+
+// --- AUTOCOMPLETADO DESCRIPCIÓN ---
+const descripcionInput = document.getElementById("descripcionInput");
+const autocompleteList = document.getElementById("autocompleteList");
+
+descripcionInput.addEventListener("input", () => {
+    const val = descripcionInput.value.toUpperCase();
+    autocompleteList.innerHTML = "";
+    if (!val) return;
+    const matches = products.filter(p => (p.DESCRIPCION || '').toUpperCase().includes(val));
+    matches.forEach(m => {
+        const div = document.createElement("div");
+        div.classList.add("autocomplete-suggestion");
+        div.textContent = m.DESCRIPCION;
+        div.addEventListener("click", () => {
+            showTagSelectionModal(m);
+            descripcionInput.value = "";
+            autocompleteList.innerHTML = "";
+        });
+        autocompleteList.appendChild(div);
+    });
+});
+
+document.addEventListener("click", e=>{
+    if(!descripcionInput.contains(e.target) && !autocompleteList.contains(e.target)) autocompleteList.innerHTML="";
+});
+
+// --- MODAL DE SELECCIÓN DE ETIQUETA ---
+function showTagSelectionModal(product) {
+    const modal = document.createElement("div");
+    modal.style.position = "fixed";
+    modal.style.top = 0; modal.style.left = 0; modal.style.width = "100%"; modal.style.height = "100%";
+    modal.style.background = "rgba(0,0,0,0.4)";
+    modal.style.display = "flex"; modal.style.alignItems = "center"; modal.style.justifyContent = "center";
+    modal.style.zIndex = 2000;
+
+    const box = document.createElement("div");
+    box.style.background = "white"; box.style.padding = "20px"; box.style.borderRadius = "12px"; 
+    box.style.width = "350px"; box.style.maxHeight = "80vh"; box.style.overflowY = "auto";
+    
+    const title = document.createElement("div");
+    title.textContent = `Seleccione estado de etiqueta para:`;
+    title.style.fontWeight = "bold"; title.style.marginBottom = "5px";
+    box.appendChild(title);
+    
+    const prodInfo = document.createElement("div");
+    prodInfo.textContent = `${product.CODIGO} - ${product.DESCRIPCION}`;
+    prodInfo.style.marginBottom = "15px"; prodInfo.style.fontSize = "14px"; prodInfo.style.color = "#555";
+    box.appendChild(prodInfo);
+    
+    const options = ["SIN ETIQUETA", "MAL ETIQUETADO", "ETIQUETA ERRONEA"];
+    
+    options.forEach(option => {
+        const btn = document.createElement("div");
+        btn.textContent = option;
+        btn.style.padding = "10px"; btn.style.marginBottom = "8px"; 
+        btn.style.cursor = "pointer"; btn.style.border = "1px solid #2563eb";
+        btn.style.borderRadius = "6px"; btn.style.textAlign = "center";
+        btn.style.background = "#f0f4ff"; btn.style.color = "#2563eb";
+        btn.style.fontWeight = "bold";
+        
+        btn.addEventListener("mouseenter", () => {
+            btn.style.background = "#2563eb";
+            btn.style.color = "white";
+        });
+        
+        btn.addEventListener("mouseleave", () => {
+            btn.style.background = "#f0f4ff";
+            btn.style.color = "#2563eb";
+        });
+        
+        btn.addEventListener("click", () => {
+            const fechaHora = getFechaHoraLocal();
+            codes.unshift({
+                SKU: String(product.SKU || product.CODIGO),
+                CODIGO: String(product.CODIGO || product.SKU),
+                GRUPO: product.GRUPO || "Sin grupo",
+                DESCRIPCION: product.DESCRIPCION || "",
+                OBSERVACION: option,
+                ubicacion: ubicacionActual,
+                cantidad: 1,
+                fechaHora
+            });
+            
+            flashLastCode(product.CODIGO);
+            playBeep();
+            saveData();
+            renderTable();
+            document.body.removeChild(modal);
+        });
+        
+        box.appendChild(btn);
+    });
+
+    const cancelBtn = document.createElement("div");
+    cancelBtn.textContent = "Cancelar";
+    cancelBtn.style.marginTop = "15px"; cancelBtn.style.textAlign = "center"; 
+    cancelBtn.style.cursor = "pointer"; cancelBtn.style.fontWeight = "bold";
+    cancelBtn.style.color = "#dc2626"; cancelBtn.style.padding = "8px";
+    cancelBtn.addEventListener("click", () => document.body.removeChild(modal));
+    
+    box.appendChild(cancelBtn);
+    modal.appendChild(box);
+    document.body.appendChild(modal);
+}
+
+// --- CÓDIGO LIBRE ---
+document.getElementById("addManualFree").addEventListener("click", () => {
+    let code = document.getElementById("manualCodeFree").value.trim().toUpperCase();
+    if (!code) return;
+
+    const matches = products.filter(p => normalizeForCompare(p.CODIGO) === code || normalizeForCompare(p.SKU) === code);
+
+    if (matches.length === 0) {
+        addByCode(code);
+        document.getElementById("manualCodeFree").value = "";
+    } else if (matches.length === 1) {
+        addByCode(null, matches[0]);
+        document.getElementById("manualCodeFree").value = "";
+    } else {
+        showCodeSelectionModal(code, matches);
+    }
+});
+
+// También permitir Enter en el input manual
+document.getElementById("manualCodeFree").addEventListener("keydown", (e) => {
+    if (e.key === "Enter") {
+        document.getElementById("addManualFree").click();
+    }
+});
+
+function showCodeSelectionModal(code, matches) {
+    const modal = document.createElement("div");
+    modal.style.position = "fixed";
+    modal.style.top = 0; modal.style.left = 0; modal.style.width = "100%"; modal.style.height = "100%";
+    modal.style.background = "rgba(0,0,0,0.4)";
+    modal.style.display = "flex"; modal.style.alignItems = "center"; modal.style.justifyContent = "center";
+    modal.style.zIndex = 2000;
+
+    const box = document.createElement("div");
+    box.style.background = "white"; box.style.padding = "20px"; box.style.borderRadius = "12px"; box.style.maxHeight = "400px"; 
+    box.style.overflowY = "auto"; box.style.width = "300px";
+    const title = document.createElement("div");
+    title.textContent = `Varias coincidencias para: ${code}. Seleccione:`;
+    title.style.fontWeight = "bold"; title.style.marginBottom = "10px";
+    box.appendChild(title);
+
+    matches.forEach((m) => {
+        const btn = document.createElement("div");
+        btn.textContent = `${m.CODIGO} - ${m.DESCRIPCION}`;
+        btn.style.padding = "6px"; btn.style.cursor = "pointer"; btn.style.borderBottom = "1px solid #ddd";
+        btn.addEventListener("click", () => {
+            const fechaHora = getFechaHoraLocal();
+            codes.unshift({
+                SKU: String(m.SKU || m.CODIGO),
+                CODIGO: String(m.CODIGO || m.SKU),
+                GRUPO: m.GRUPO || "Sin grupo",
+                DESCRIPCION: m.DESCRIPCION || "",
+                OBSERVACION: "",
+                ubicacion: ubicacionActual,
+                cantidad: 1,
+                fechaHora
+            });
+            flashLastCode(m.CODIGO);
+            playBeep();
+            saveData();
+            renderTable();
+            document.getElementById("manualCodeFree").value = "";
+            document.body.removeChild(modal);
+        });
+        box.appendChild(btn);
+    });
+
+    const cancelBtn = document.createElement("div");
+    cancelBtn.textContent = "Cancelar";
+    cancelBtn.style.marginTop = "10px"; cancelBtn.style.textAlign = "center"; cancelBtn.style.cursor = "pointer"; cancelBtn.style.fontWeight = "bold";
+    cancelBtn.addEventListener("click", () => document.body.removeChild(modal));box.appendChild(cancelBtn);
+
+    modal.appendChild(box);
+    document.body.appendChild(modal);
+}
+
+// --- AGREGAR CÓDIGO ---
+function addByCode(codeRaw, prodSelected = null){
+    let SKU,CODIGO,GRUPO,DESCRIPCION,OBSERVACION;
+
+    if(prodSelected){
+        SKU=String(prodSelected.SKU || prodSelected.CODIGO);
+        CODIGO=String(prodSelected.CODIGO || prodSelected.SKU);
+        GRUPO=prodSelected.GRUPO || "Sin grupo";
+        DESCRIPCION=prodSelected.DESCRIPCION || "";
+        OBSERVACION="";
+    } else if(codeRaw){
+        const prod = findProductByCode(codeRaw);
+        if(prod){
+            SKU=String(prod.SKU || codeRaw);
+            CODIGO=String(prod.CODIGO || codeRaw);
+            GRUPO=prod.GRUPO || "Sin grupo";
+            DESCRIPCION=prod.DESCRIPCION || "";
+            OBSERVACION="";
+        } else {
+            SKU=CODIGO=String(codeRaw);
+            GRUPO="Sin grupo";
+            DESCRIPCION="Código ingresado manualmente";
+            OBSERVACION="";
+        }
+    } else {
+        return;
+    }
+
+    const fechaHora = getFechaHoraLocal();
+
+    codes.unshift({SKU,CODIGO,GRUPO,DESCRIPCION,OBSERVACION,ubicacion:ubicacionActual,cantidad:1, fechaHora});
+
+    flashLastCode(CODIGO);
+    playBeep();
+    saveData();
+    renderTable();
+}
+
+// --- FLASH Y SONIDO ---
+function flashLastCode(code){
+    const lastCodeEl=document.getElementById("lastCode");
+    lastCodeEl.textContent="Último código: "+code;
+    lastCodeEl.classList.add("flash");
+    setTimeout(()=>lastCodeEl.classList.remove("flash"),500);
+}
+function playBeep(){ document.getElementById("beepSound").play().catch(()=>{}); }
+
+// --- BUSCADOR GLOBAL ÚNICO ---
+document.getElementById("globalSearch").addEventListener("input", function() {
+    clearTimeout(searchTimeout);
+    searchTimeout = setTimeout(() => {
+        performGlobalSearch(this.value.trim().toUpperCase());
+    }, 300);
+});
+
+function performGlobalSearch(searchTerm) {
+    const filteredCount = document.getElementById("filteredCount");
+    const tableBody = document.getElementById("tableBody");
+    
+    if (!searchTerm) {
+        filteredCount.style.display = "none";
+        renderFullTable();
+        return;
+    }
+    
+    const filtered = codes.filter(item => {
+        return (
+            (item.SKU && item.SKU.includes(searchTerm)) ||
+            (item.CODIGO && item.CODIGO.includes(searchTerm)) ||
+            (item.DESCRIPCION && item.DESCRIPCION.includes(searchTerm)) ||
+            (item.GRUPO && item.GRUPO.includes(searchTerm)) ||
+            (item.ubicacion && item.ubicacion.includes(searchTerm)) ||
+            (item.fechaHora && item.fechaHora.includes(searchTerm)) ||
+            (item.OBSERVACION && item.OBSERVACION.includes(searchTerm))
+        );
+    });
+    
+    if (filtered.length === 0) {
+        tableBody.innerHTML = `
+            <tr>
+                <td colspan="9" class="no-results">
+                    No se encontraron resultados para: "${searchTerm}"
+                </td>
+            </tr>
+        `;
+        filteredCount.innerHTML = `Búsqueda: "${searchTerm}" - 0 resultados`;
+        filteredCount.style.display = "block";
+        
+        const totalCantidad = filtered.reduce((sum, item) => sum + item.cantidad, 0);
+        document.getElementById("totalCount").textContent = totalCantidad;
+        document.getElementById("totalCantidadHeader").textContent = `Cantidad (Total: ${totalCantidad})`;
+    } else {
+        renderFilteredTable(filtered, searchTerm);
+    }
+}
+
+function renderFilteredTable(filtered, searchTerm) {
+    const tableBody = document.getElementById("tableBody");
+    const filteredCount = document.getElementById("filteredCount");
+    
+    tableBody.innerHTML = "";
+    let total = 0;
+    
+    filtered.forEach((item, index) => {
+        total += item.cantidad;
+        let row = document.createElement("tr");
+        
+        const highlight = (text, field) => {
+            if (!text || !searchTerm) return text;
+            const regex = new RegExp(`(${searchTerm})`, 'gi');
+            return String(text).replace(regex, '<mark style="background-color: #fef3c7; padding: 2px; border-radius: 3px;">$1</mark>');
+        };
+        
+        row.innerHTML = `
+            <td>${highlight(item.SKU, 'SKU')}</td>
+            <td contenteditable="true" onblur="editCode(${codes.findIndex(c => c === item)}, this.innerText)">${highlight(item.CODIGO, 'CODIGO')}</td>
+            <td>${highlight(item.DESCRIPCION, 'DESCRIPCION')}</td>
+            <td>${highlight(item.GRUPO, 'GRUPO')}</td>
+            <td contenteditable="true" onblur="editObservacion(${codes.findIndex(c => c === item)}, this.innerText)">${highlight(item.OBSERVACION, 'OBSERVACION')}</td>
+            <td>${highlight(item.ubicacion, 'ubicacion')}</td>
+            <td contenteditable="true" onblur="editCantidad(${codes.findIndex(c => c === item)}, this.innerText)">${item.cantidad}</td>
+            <td>${highlight(item.fechaHora, 'fechaHora')}</td>
+            <td><span class="delete-btn" onclick="confirmDelete(${codes.findIndex(c => c === item)})">Eliminar</span></td>
+        `;
+        tableBody.appendChild(row);
+    });
+    
+    document.getElementById("totalCount").textContent = total;
+    document.getElementById("totalCantidadHeader").textContent = `Cantidad (Total: ${total})`;
+    
+    const totalCantidad = filtered.reduce((sum, item) => sum + item.cantidad, 0);
+    filteredCount.innerHTML = `Búsqueda: "${searchTerm}" - ${filtered.length} productos encontrados (Cantidad total: ${totalCantidad})`;
+    filteredCount.style.display = "block";
+}
+
+function renderFullTable() {
+    const tableBody = document.getElementById("tableBody");
+    tableBody.innerHTML = "";
+    let total = 0;
+    
+    codes.forEach((item, index) => {
+        total += item.cantidad;
+        let row = document.createElement("tr");
+        row.innerHTML = `
+            <td>${item.SKU}</td>
+            <td contenteditable="true" onblur="editCode(${index}, this.innerText)">${item.CODIGO}</td>
+            <td>${item.DESCRIPCION||""}</td>
+            <td>${item.GRUPO||""}</td>
+            <td contenteditable="true" onblur="editObservacion(${index}, this.innerText)">${item.OBSERVACION||""}</td>
+            <td>${item.ubicacion}</td>
+            <td contenteditable="true" onblur="editCantidad(${index}, this.innerText)">${item.cantidad}</td>
+            <td>${item.fechaHora}</td>
+            <td><span class="delete-btn" onclick="confirmDelete(${index})">Eliminar</span></td>
+        `;
+        tableBody.appendChild(row);
+    });
+    
+    document.getElementById("totalCount").textContent = total;
+    document.getElementById("totalCantidadHeader").textContent = `Cantidad (Total: ${total})`;
+}
+
+// Función renderTable para compatibilidad
+function renderTable() {
+    const searchTerm = document.getElementById("globalSearch").value.trim().toUpperCase();
+    if (searchTerm) {
+        performGlobalSearch(searchTerm);
+    } else {
+        renderFullTable();
+    }
+}
+
+// --- CONFIRMACIONES ---
+function confirmDelete(index){
+    if(confirm("¿Seguro que quieres eliminar este código?")){
+        codes.splice(index,1);
+        saveData();
+        renderTable();
+    }
+}
+
+function editCode(index,newCode){
+    if(!confirm("¿Desea guardar los cambios en este código?")) return;
+    newCode=String(newCode||'').trim().toUpperCase();
+    let prod=findProductByCode(newCode);
+    if(prod){
+        codes[index].CODIGO=String(prod.CODIGO||newCode);
+        codes[index].SKU=String(prod.SKU||codes[index].SKU||prod.CODIGO||newCode);
+        codes[index].DESCRIPCION=prod.DESCRIPCION||codes[index].DESCRIPCION;
+        codes[index].GRUPO=prod.GRUPO||codes[index].GRUPO;
+    } else {
+        codes[index].CODIGO=newCode;
+        codes[index].SKU=newCode;
+        codes[index].DESCRIPCION="Código ingresado manualmente";
+        codes[index].GRUPO="Sin grupo";
+    }
+    saveData();
+    renderTable();
+}
+
+function editObservacion(index, newObservacion) {
+    if(!confirm("¿Desea cambiar la observación?")) return;
+    codes[index].OBSERVACION = String(newObservacion||'').trim().toUpperCase();
+    saveData();
+    renderTable();
+}
+
+function editCantidad(index,newValue){
+    if(!confirm("¿Desea cambiar la cantidad?")) return;
+    let num=parseInt(newValue);
+    if(!isNaN(num)&&num>0){
+        codes[index].cantidad=num;
+        saveData();
+        renderTable();
+    }
+}
+
+// --- GUARDAR ---
+function saveData(){
+    localStorage.setItem("codesData",JSON.stringify(codes));
+}
+
+// --- EXPORTAR EXCEL NORMAL ---
+document.getElementById("exportExcel").addEventListener("click",()=>{
+    let nombreLocal = document.getElementById("nombreLocal").value.trim() || "SIN_LOCAL";
+    let responsable = document.getElementById("responsable").value.trim() || "SIN_RESPONSABLE";
+    let totalCantidad = codes.reduce((sum,item)=>sum+item.cantidad,0);
+    
+    let data=[{SKU:"",CÓDIGO:"",DESCRIPCIÓN:"",GRUPO:"",OBSERVACIÓN:"",UBICACIÓN:"",CANTIDAD:`TOTAL ESCANEADOS: ${totalCantidad}`,RESPONSABLE:"", "FECHA / HORA":""}];
+
+    codes.forEach(item=>{
+        data.push({
+            SKU:item.SKU,
+            CÓDIGO:item.CODIGO,
+            DESCRIPCIÓN:item.DESCRIPCION||"Código ingresado manualmente",
+            GRUPO:item.GRUPO||"Sin grupo",
+            OBSERVACIÓN:item.OBSERVACION||"",
+            UBICACIÓN:item.ubicacion,
+            CANTIDAD:item.cantidad,
+            RESPONSABLE: responsable,
+            "FECHA / HORA": item.fechaHora
+        });
+    });
+
+    const ws = XLSX.utils.json_to_sheet(data);
+    const wb = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(wb, ws, "Productos");
+
+    const fecha = getFechaHoraLocal().replace(/[:/ ]/g,'_');
+    const filename = `PISTOLEO_${nombreLocal}_${fecha}_${responsable}.xlsx`;
+
+    XLSX.writeFile(wb, filename);
+    
+    alert(`Archivo exportado exitosamente como: ${filename}`);
+});
+
+// --- BORRAR TODO ---
+document.getElementById("clearData").addEventListener("click",()=>{
+    if(confirm("¿Seguro que quieres borrar todos los datos?")){
+        codes=[];
+        localStorage.removeItem("codesData");
+        localStorage.removeItem("savedUbicacion");
+        ubicacionActual = "Sin ubicación";
+        document.getElementById("ubicacionDisplay").textContent = "Ubicación actual: Sin ubicación";
+        document.getElementById("ubicacionSelect").value = "";
+        document.getElementById("tallaContainer").style.display = "none";
+        document.getElementById("tallaInput").value = "";
+        document.getElementById("lastCode").textContent="Último código: —";
+        document.getElementById("globalSearch").value = "";
+        document.getElementById("filteredCount").style.display = "none";
+        renderTable();
+    }
+});
+
+// --- FUNCIONES DE RECONOCIMIENTO DE VOZ (MEJORADAS) ---
+const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+
+// Detectar si se está ejecutando desde file:// (sin servidor)
+if (window.location.protocol === 'file:') {
+    console.warn('La API de voz puede no funcionar en archivos locales. Usa un servidor local (ej. Live Server).');
+}
+
+if (SpeechRecognition) {
+    const recognition = new SpeechRecognition();
+    recognition.lang = 'es-ES';
+    recognition.continuous = false;
+    recognition.interimResults = false;
+    recognition.maxAlternatives = 1;
+
+    let currentMicButton = null;
+
+    function startVoiceRecognition(button, inputElement, isSearch = true) {
+        // Si ya hay un reconocimiento en curso, no iniciar otro
+        if (currentMicButton) {
+            alert('Ya hay un reconocimiento de voz en curso. Espera a que termine.');
+            return;
+        }
+
+        // Verificar permisos de micrófono de forma básica
+        if (navigator.permissions && navigator.permissions.query) {
+            navigator.permissions.query({ name: 'microphone' }).then(permissionStatus => {
+                if (permissionStatus.state === 'denied') {
+                    alert('El permiso del micrófono está denegado. Por favor, habilítalo en la configuración del navegador y recarga la página.');
+                    return;
+                }
+                // Si está granted o prompt, intentamos iniciar
+                iniciarReconocimiento(button, inputElement, isSearch);
+            }).catch(() => {
+                // Si no se puede consultar el permiso, intentamos de todas formas
+                iniciarReconocimiento(button, inputElement, isSearch);
+            });
+        } else {
+            iniciarReconocimiento(button, inputElement, isSearch);
+        }
+    }
+
+    function iniciarReconocimiento(button, inputElement, isSearch) {
+        currentMicButton = button;
+        button.classList.add('listening');
+        button.textContent = '🔴'; // Cambia el ícono mientras escucha
+
+        recognition.onresult = (event) => {
+            const transcript = event.results[0][0].transcript.toUpperCase();
+            inputElement.value = transcript;
+
+            // Disparar evento apropiado
+            if (isSearch) {
+                inputElement.dispatchEvent(new Event('input', { bubbles: true }));
+            } else {
+                // Para código manual, también podemos disparar el clic en agregar
+                document.getElementById('addManualFree').click();
+            }
+
+            // Restaurar botón
+            button.classList.remove('listening');
+            button.textContent = '🎤';
+            currentMicButton = null;
+        };
+
+        recognition.onerror = (event) => {
+            console.error('Error de reconocimiento:', event.error);
+            let mensaje = 'Error al reconocer voz: ';
+            switch (event.error) {
+                case 'not-allowed':
+                    mensaje += 'Permiso denegado. Asegúrate de haber permitido el micrófono y recarga la página.';
+                    break;
+                case 'service-not-allowed':
+                    mensaje += 'El servicio de voz no está permitido en este navegador o contexto.';
+                    break;
+                case 'aborted':
+                    mensaje += 'Reconocimiento abortado.';
+                    break;
+                case 'audio-capture':
+                    mensaje += 'No se encontró un micrófono.';
+                    break;
+                case 'network':
+                    mensaje += 'Error de red.';
+                    break;
+                default:
+                    mensaje += event.error;
+            }
+            alert(mensaje);
+            button.classList.remove('listening');
+            button.textContent = '🎤';
+            currentMicButton = null;
+        };
+
+        recognition.onend = () => {
+            button.classList.remove('listening');
+            button.textContent = '🎤';
+            currentMicButton = null;
+        };
+
+        try {
+            recognition.start();
+        } catch (e) {
+            console.error('No se pudo iniciar reconocimiento:', e);
+            alert('No se pudo acceder al micrófono. Verifica que el navegador tenga permisos y que la página se sirva mediante HTTPS o localhost.');
+            button.classList.remove('listening');
+            button.textContent = '🎤';
+            currentMicButton = null;
+        }
+    }
+
+    document.getElementById('micGlobalSearch').addEventListener('click', function() {
+        const input = document.getElementById('globalSearch');
+        startVoiceRecognition(this, input, true);
+    });
+
+    document.getElementById('micManualCode').addEventListener('click', function() {
+        const input = document.getElementById('manualCodeFree');
+        startVoiceRecognition(this, input, false);
+    });
+} else {
+    // Ocultar botones si no hay soporte
+    document.getElementById('micGlobalSearch').style.display = 'none';
+    document.getElementById('micManualCode').style.display = 'none';
+    console.warn('Web Speech API no soportada en este navegador.');
+}
+</script>
+</body>
+</html>
